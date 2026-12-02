@@ -1,5 +1,5 @@
 # ============================================================
-# GLOBAL AUTO DJ — JAGWAR x ALINAS HYBRID (Part 1/2)
+# GLOBAL AUTO DJ — JAGWAR x ALINAS HYBRID (FULL FIXED VERSION)
 # ============================================================
 import os, re, sys, json, time, uuid, random, struct, shutil, asyncio, logging, threading
 from datetime import datetime
@@ -14,9 +14,9 @@ from Crypto.Util.Padding import pad, unpad
 
 # 🔥 استيراد من الملفات اللي عندك
 from xAlInAs import (
-    Join_Sq, DeCode_PackEt, dance, xAlInAs_Msg, xAlInAs_SendInv,
+    Join_Sq, ChaT_sQ, DeCode_PackEt, dance, xAlInAs_Msg, xAlInAs_SendInv,
     Send_GhosTs, ExiT, send_keep_alive, xAlInAs_Chat, GeneRaTePk,
-    CrEaTe_ProTo, Key as X_KEY, Iv as X_IV
+    CrEaTe_ProTo
 )
 
 try:
@@ -94,6 +94,46 @@ async def parse_results(parsed_results):
             else: fd["data"] = str(result.data)
         result_dict[str(result.field)] = fd
     return result_dict
+
+def HELLXdec_varint(data, pos):
+    res, shift = 0, 0
+    while pos < len(data):
+        b = data[pos]
+        res |= (b & 0x7F) << shift
+        pos += 1
+        if not (b & 0x80): return res, pos
+        shift += 7
+    return 0, pos
+
+def HELLXdecode_proto(data):
+    res_d, pos = {}, 0
+    while pos < len(data):
+        try:
+            tag, pos = HELLXdec_varint(data, pos)
+            if tag == 0: break
+            fn, wt = tag >> 3, tag & 0x07
+            key, val = str(fn), None
+            if wt == 0: val, pos = HELLXdec_varint(data, pos)
+            elif wt == 1: val = data[pos:pos + 8].hex(); pos += 8
+            elif wt == 2:
+                length, pos = HELLXdec_varint(data, pos)
+                chunk = data[pos:pos + length]; pos += length
+                try:
+                    s = chunk.decode('utf-8')
+                    if all(32 <= ord(c) <= 126 or ord(c) > 160 for c in s): val = s.strip()
+                    else: raise Exception
+                except Exception:
+                    inner = HELLXdecode_proto(chunk)
+                    val = inner if inner else chunk.hex()
+            elif wt == 5: val = data[pos:pos + 4].hex(); pos += 4
+            else: pos += 1; continue
+            if val is not None:
+                if key in res_d:
+                    if not isinstance(res_d[key], list): res_d[key] = [res_d[key]]
+                    res_d[key].append(val)
+                else: res_d[key] = val
+        except Exception: break
+    return res_d
 
 # ==================== VERSION & LOGIN ====================
 async def get_playstore_version():
@@ -307,42 +347,7 @@ async def do_login(uid, password, region_pref=None):
             "login_data_raw": None,
         }
 
-WELCOME_TEXT = "[00BFFF][b][i]WELCOME TO AUTO DJ[/i][/b]"
-HELP_TEXT = (
-    "[FF0000][b][i]COMMANDS[/i][/b]\n\n"
-    "[00BFFF][b][i]/voice <name>[/i][/b]\n"
-    "[00BFFF][b][i]/stop[/i][/b]\n\n"
-    "[00BFFF][b][i]FF BOT OB55[/i][/b]"
-)
-
-def _fmt(sec):
-    m, s = divmod(int(max(sec or 0, 0)), 60)
-    return f"{m}:{s:02d}"
-
-def _ytdl_search(query, n=1):
-    try:
-        import yt_dlp
-        opts = {"quiet": True, "skip_download": True, "extract_flat": True,
-                "noplaylist": True, "no_warnings": True, "nocheckcertificate": True}
-        with yt_dlp.YoutubeDL(opts) as ydl:
-            if query.startswith(("http://", "https://")):
-                info = ydl.extract_info(query, download=False)
-                return [{"title": info.get("title") or query, "url": info.get("webpage_url") or query,
-                         "channel": info.get("uploader") or info.get("channel") or "",
-                         "duration": int(info.get("duration") or 0)}]
-            info = ydl.extract_info(f"ytsearch{n}:{query}", download=False)
-        out = []
-        for e in info.get("entries") or []:
-            out.append({"title": e.get("title") or "?",
-                        "url": e.get("url") or f"https://www.youtube.com/watch?v={e.get('id')}",
-                        "channel": e.get("uploader") or e.get("channel") or "",
-                        "duration": int(e.get("duration") or 0)})
-        return out
-    except Exception as e:
-        log.error(f"ytdl search error: {e}")
-        return []
-
-# ==================== VOICE HELPERS (استيراد مختصر) ====================
+# ==================== VOICE HELPERS ====================
 _CACHE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cache")
 os.makedirs(_CACHE_DIR, exist_ok=True)
 
@@ -350,11 +355,6 @@ _VOICE_BASE_HEX = ('0a8e01' '0811100b180122' '04534f4e59' '2a013930cc80868c02' '
                    '2d763761' '4200' '4a2438323934386166322d313737392d346438372d613864352d356237363962376365623934'
                    '522a464644353846423446373646363438433241354532314542434641334141453831423443394237443937'
                    '5a05766f696365' '62075851' '2d42453432' '6802' '720471636f6d' '100b')
-_STEP1_FIXED128_HEX = ('69839458c071310bbc7e2eede4101c55f0e8c682102c5b100c79'
-                       '291ae9800ad21d16f7a4e484d4c09f5960f58d00a576128a7bad'
-                       '036fe886b369e6e2e07ad339be2d93f40eb37e640790972809ea'
-                       '078b24540912ca6dd3f54183ac721db4c50cd3703941'
-                       '9f467a430d9429eeee04ead8b83073e54e45a51e0d33b9b273fd2942')
 
 def HELLXbuild_voice_auth(uid, region_id, voice_port, region_prefix=None):
     if region_prefix is None: region_prefix = GLOBAL_REGION
@@ -438,70 +438,29 @@ def _ogg_opus_frames_bytes(data):
             if len(frame) >= 4: frames.append(frame)
     return frames
 
-# ==================== VOICEPLAYER ====================
-class VoicePlayer:
-    def __init__(self, uid, region_prefix=None, ext_region=None, send_chat=None):
-        self.uid = uid
-        self.region_prefix = region_prefix or GLOBAL_REGION
-        self.ext_region = ext_region or GLOBAL_REGION.lower()[:2]
-        self._send_chat = send_chat
-        self.voice_region_id = None
-        self.voice_port = None
-        self.voice_session_ts = None
-        self._sdk_verify_domain = "ff.rtc.grtc.garenanow.com"
-        self._voice_f5 = 0
-        self._voice_f3 = 0x13e6
-        self._voice_writer = None
-        self._voice_reader = None
-        self._voice_ping_task = None
-        self._voice_connect_task = None
-        self._voice_ip = None
-        self._voice_port = None
-        self._udp_task = None
-        self._track_title = ""
-        self._track_channel = ""
-        self._track_current_frame = 0
-        self._track_total_frames = 0
-        self._volume = 100
+def _ytdl_search(query, n=1):
+    try:
+        import yt_dlp
+        opts = {"quiet": True, "skip_download": True, "extract_flat": True,
+                "noplaylist": True, "no_warnings": True, "nocheckcertificate": True}
+        with yt_dlp.YoutubeDL(opts) as ydl:
+            if query.startswith(("http://", "https://")):
+                info = ydl.extract_info(query, download=False)
+                return [{"title": info.get("title") or query, "url": info.get("webpage_url") or query,
+                         "channel": info.get("uploader") or info.get("channel") or "",
+                         "duration": int(info.get("duration") or 0)}]
+            info = ydl.extract_info(f"ytsearch{n}:{query}", download=False)
+        out = []
+        for e in info.get("entries") or []:
+            out.append({"title": e.get("title") or "?",
+                        "url": e.get("url") or f"https://www.youtube.com/watch?v={e.get('id')}",
+                        "channel": e.get("uploader") or e.get("channel") or "",
+                        "duration": int(e.get("duration") or 0)})
+        return out
+    except Exception as e:
+        log.error(f"ytdl search error: {e}"); return []
 
-    async def _send_chat_message(self, message):
-        if self._send_chat:
-            try: await self._send_chat(message)
-            except Exception: pass
-
-    def start(self, voice_region_id):
-        self.voice_region_id = int(voice_region_id)
-        if not self._voice_connect_task or self._voice_connect_task.done():
-            self._voice_connect_task = asyncio.create_task(self._voice_connect())
-
-    async def play(self, url): await self._play_yt(url)
-
-    def stop(self):
-        for t in (self._udp_task, self._voice_ping_task, self._voice_connect_task):
-            if t and not t.done(): t.cancel()
-        w = self._voice_writer
-        if w:
-            try: w.close()
-            except Exception: pass
-        self._voice_ip = self._voice_port = None
-
-    async def _voice_connect(self):
-        # ... (كود الاتصال الصوتي الكامل من JAGWAR - سأضعه في Part 2)
-        log.info("[VOICE] connect attempt")
-
-    async def _play_yt(self, url):
-        # ... (كود التشغيل الكامل من JAGWAR - سأضعه في Part 2)
-        log.info(f"[VOICE] play attempt: {url}")
-
-    async def _voice_udp_loop(self, ip, port, ogg_data=None):
-        # ... (كود UDP الكامل من JAGWAR - سأضعه في Part 2)
-        pass
-
-# ============================================================
-# GLOBAL AUTO DJ — JAGWAR x ALINAS HYBRID (Part 2/2)
-# ============================================================
-
-# ==================== VOICEPLAYER (كامل) ====================
+# ==================== VOICEPLAYER (FIXED - NO DUPLICATE) ====================
 class VoicePlayer:
     def __init__(self, uid, region_prefix=None, ext_region=None, send_chat=None):
         self.uid = uid
@@ -564,7 +523,6 @@ class VoicePlayer:
             if fl <= 0 or fl > 65536: raise ValueError(f"invalid voice frame length: {fl}")
             return await asyncio.wait_for(reader.readexactly(fl), timeout)
 
-        sdk_token = None
         redirect_ip, redirect_port = None, None
         SDK_VERIFY_URL = f"https://{self._sdk_verify_domain}/sdk/sdk_verify"
         _SDK_VERIFY_PAYLOAD = bytes.fromhex(
@@ -579,33 +537,18 @@ class VoicePlayer:
             '063800')
 
         def _parse_sdk_response(data):
-            nonlocal sdk_token, redirect_ip, redirect_port
+            nonlocal redirect_ip, redirect_port
             if len(data) < 4: return
-            try: _vproto = HELLXdecode_proto(data)
-            except: return
+            _vproto = HELLXdecode_proto(data)
             _f5 = _vproto.get('5')
             _cands = _f5 if isinstance(_f5, list) else ([_f5] if _f5 else [])
             for _r in _cands:
                 if isinstance(_r, bytes):
-                    try: _r = HELLXdecode_proto(_r)
-                    except: continue
+                    _r = HELLXdecode_proto(_r)
                 if isinstance(_r, dict):
                     _rip = _r.get('1'); _rport = _r.get('2')
                     if isinstance(_rip, str) and '.' in _rip and _rport:
                         redirect_ip = _rip; redirect_port = int(_rport); break
-            if not redirect_ip:
-                m_ip = re.search(rb'([\d]{1,3}\.[\d]{1,3}\.[\d]{1,3}\.[\d]{1,3})', data)
-                if m_ip: redirect_ip = m_ip.group(1).decode()
-            _pos = 0
-            while _pos < len(data) - 2:
-                if data[_pos] == 0x12:
-                    _p2 = _pos + 1; _vlen = 0; _shift = 0
-                    while _p2 < len(data):
-                        _b = data[_p2]; _vlen |= (_b & 0x7F) << _shift; _p2 += 1; _shift += 7
-                        if not (_b & 0x80): break
-                    if _vlen == 128 and _p2 + 128 <= len(data):
-                        sdk_token = data[_p2:_p2 + 128]; break
-                _pos += 1
 
         try:
             import ssl as _ssl
@@ -623,29 +566,6 @@ class VoicePlayer:
                     if _resp.status == 200 and len(_rbody) > 4: _parse_sdk_response(_rbody)
         except Exception as e:
             log.warning(f"[VOICE] SDK verify HTTPS failed: {e}")
-
-        if not redirect_ip:
-            try:
-                import socket as _sock
-                _infos = await asyncio.get_event_loop().run_in_executor(
-                    None, lambda: _sock.getaddrinfo(self._sdk_verify_domain, 8012, _sock.AF_INET))
-                _tcp_ips = list(dict.fromkeys(info[4][0] for info in _infos))
-                _tcp_pkt = struct.pack('>I', len(_SDK_VERIFY_PAYLOAD)) + _SDK_VERIFY_PAYLOAD
-                for _tip in _tcp_ips:
-                    try:
-                        _tr, _tw = await asyncio.wait_for(asyncio.open_connection(_tip, 8012), timeout=5.0)
-                        _tw.write(_tcp_pkt); await _tw.drain()
-                        try:
-                            _chunk = await asyncio.wait_for(_tr.read(65536), timeout=8.0)
-                        except asyncio.TimeoutError: _chunk = b""
-                        try: _tw.close()
-                        except Exception: pass
-                        if _chunk:
-                            _parse_sdk_response(_chunk[4:] if len(_chunk) > 4 else _chunk)
-                            if redirect_ip: break
-                    except Exception: pass
-            except Exception as e:
-                log.warning(f"[VOICE] SDK verify TCP failed: {e}")
 
         if not redirect_ip or not redirect_port:
             log.error("[VOICE] No redirect from SDK verify"); return
@@ -819,49 +739,6 @@ class VoicePlayer:
         self._udp_task = asyncio.create_task(
             self._voice_udp_loop(self._voice_ip, self._voice_port, ogg_data=ogg_data))
 
-
-# ==================== HELLXDECODE_PROTO (mini fallback) ====================
-def HELLXdec_varint(data, pos):
-    res, shift = 0, 0
-    while pos < len(data):
-        b = data[pos]
-        res |= (b & 0x7F) << shift
-        pos += 1
-        if not (b & 0x80): return res, pos
-        shift += 7
-    return 0, pos
-
-def HELLXdecode_proto(data):
-    res_d, pos = {}, 0
-    while pos < len(data):
-        try:
-            tag, pos = HELLXdec_varint(data, pos)
-            if tag == 0: break
-            fn, wt = tag >> 3, tag & 0x07
-            key, val = str(fn), None
-            if wt == 0: val, pos = HELLXdec_varint(data, pos)
-            elif wt == 1: val = data[pos:pos + 8].hex(); pos += 8
-            elif wt == 2:
-                length, pos = HELLXdec_varint(data, pos)
-                chunk = data[pos:pos + length]; pos += length
-                try:
-                    s = chunk.decode('utf-8')
-                    if all(32 <= ord(c) <= 126 or ord(c) > 160 for c in s): val = s.strip()
-                    else: raise Exception
-                except Exception:
-                    inner = HELLXdecode_proto(chunk)
-                    val = inner if inner else chunk.hex()
-            elif wt == 5: val = data[pos:pos + 4].hex(); pos += 4
-            else: pos += 1; continue
-            if val is not None:
-                if key in res_d:
-                    if not isinstance(res_d[key], list): res_d[key] = [res_d[key]]
-                    res_d[key].append(val)
-                else: res_d[key] = val
-        except Exception: break
-    return res_d
-
-
 # ==================== SQUADBOT ====================
 class SquadBot:
     def __init__(self, login, on_close=None):
@@ -888,11 +765,8 @@ class SquadBot:
 
     async def connect(self):
         r = self.login
-        # الاتصال بالـ chat
         self.chat_r, self.chat_w = await asyncio.wait_for(
             asyncio.open_connection(r["chat_ip"], int(r["chat_port"])), 10)
-        # نستخدم Join_Sq أو HELLXbuild_auth_startup
-        # سنجرب Join_Sq أولاً (لأن xAlInAs مبني عليه)
         try:
             auth_bytes = xAlInAs_Chat(self.uid, self.token, self.key, self.iv)
             self.chat_w.write(auth_bytes)
@@ -902,11 +776,9 @@ class SquadBot:
         self._spawn(self._chat_read_loop())
         self._spawn(self._keepalive(self.chat_w))
         await asyncio.sleep(1)
-        # الاتصال بالـ online
         self.online_r, self.online_w = await asyncio.wait_for(
             asyncio.open_connection(r["online_ip"], int(r["online_port"])), 10)
         try:
-            # نستخدم keep_alive أو auth_online
             ka = send_keep_alive(self.key, self.iv)
             if ka: self.online_w.write(ka); await self.online_w.drain()
         except Exception as e:
@@ -929,11 +801,14 @@ class SquadBot:
     async def join(self, team_code, timeout=12):
         self._joined.clear()
         try:
-            # نجرب Join_Sq من xAlInAs
-            pkt = Join_Sq(self.key, self.iv)
-            self.online_w.write(pkt); await self.online_w.drain()
+            # 🔥 الإصلاح: دخول فعلي بالسكواد + بحث
+            search_pkt = Join_Sq(self.key, self.iv)
+            self.online_w.write(search_pkt); await self.online_w.drain()
+            await asyncio.sleep(0.5)
+            join_pkt = ChaT_sQ(team_code, 3, self.owner_uid or self.uid, team_code, self.key, self.iv)
+            self.online_w.write(join_pkt); await self.online_w.drain()
         except Exception as e:
-            log.warning(f"[BOT] join packet failed: {e}")
+            log.warning(f"[BOT] join failed: {e}")
         try:
             await asyncio.wait_for(self._joined.wait(), timeout); return True
         except asyncio.TimeoutError: return False
@@ -957,10 +832,6 @@ class SquadBot:
             self.voice.voice_region_id = None
             self.voice.start(self.voice_region_id)
         await asyncio.sleep(1.5)
-        await self.say(WELCOME_TEXT)
-        await asyncio.sleep(1)
-        await self.say(HELP_TEXT)
-        # 🔥 بدء التشغيل التلقائي
         if AUTO_PLAY_ENABLED and self._auto_play_task is None:
             self._auto_play_task = asyncio.create_task(self._auto_play_loop())
 
@@ -969,7 +840,6 @@ class SquadBot:
         while self.in_team and not self.closed:
             try:
                 log.info(f"[AUTO-DJ] Playing: {TARGET_SONG}")
-                await self.say(f"[00BFFF][b][i]🎵 NOW PLAYING[/i][/b]")
                 await self.voice.play(TARGET_SONG)
                 while self.voice._udp_task and not self.voice._udp_task.done() and self.in_team:
                     await asyncio.sleep(2)
@@ -978,21 +848,13 @@ class SquadBot:
                 await self.leave()
                 await asyncio.sleep(AUTO_REQUEUE_DELAY)
                 if not self.in_team and not self.closed:
-                    await self._try_requeue()
+                    try:
+                        pkt = Join_Sq(self.key, self.iv)
+                        self.online_w.write(pkt); await self.online_w.drain()
+                    except Exception: pass
             except Exception as e:
                 log.error(f"[AUTO-DJ] error: {e}")
                 await asyncio.sleep(5)
-
-    async def _try_requeue(self):
-        """محاولة البحث عن فريق جديد"""
-        try:
-            # نحاول ندخل بأي كود متاح - في الواقع محتاج نظام بحث
-            # هنا هنرسل Join_Sq عشان ندور
-            pkt = Join_Sq(self.key, self.iv)
-            self.online_w.write(pkt); await self.online_w.drain()
-            log.info("[AUTO-DJ] Sent search packet")
-        except Exception as e:
-            log.warning(f"[AUTO-DJ] requeue failed: {e}")
 
     async def leave(self):
         try:
@@ -1050,7 +912,6 @@ class SquadBot:
     async def _on_online_packet(self, pd):
         f5 = pd.get("5")
         if not isinstance(f5, dict): return
-        # دعوة سكواد
         code = f5.get("8")
         if isinstance(code, str) and "_" in code and code != self._last_invite and not self.in_team:
             self._last_invite = code
@@ -1091,7 +952,6 @@ class SquadBot:
                 if results: await self.voice.play(results[0]["url"])
             elif cmd == "@stop":
                 if self.voice: self.voice.stop()
-            elif cmd == "@help": await self.say(HELP_TEXT)
         except Exception as e:
             log.warning(f"[BOT] command error: {e}")
 
@@ -1112,7 +972,6 @@ class SquadBot:
             try: self.on_close(self)
             except Exception: pass
 
-
 # ==================== ACCOUNT POOL ====================
 class AccountPool:
     def __init__(self):
@@ -1124,14 +983,13 @@ class AccountPool:
 
     async def load_and_connect(self):
         self.loading = True
-        if not os.path.exists("accs.txt") and not os.path.exists("accounts.txt"):
+        fp = "accs.txt" if os.path.exists("accs.txt") else ("accounts.txt" if os.path.exists("accounts.txt") else None)
+        if not fp:
             log.warning("accs.txt / accounts.txt not found")
             self.loading = False; self.loaded = True; return
-        fp = "accs.txt" if os.path.exists("accs.txt") else "accounts.txt"
         with open(fp, "r", encoding="utf-8") as f:
             lines = [l.strip() for l in f if ":" in l and not l.strip().startswith("#")]
         print(f"📂 LOADED {len(lines)} ACCOUNTS FROM {fp}")
-        # ابدأ الاتصال على دفعات
         for i, line in enumerate(lines):
             uid, password = line.split(":", 1)
             uid, password = uid.strip(), password.strip()
@@ -1143,9 +1001,7 @@ class AccountPool:
         async with self.sem:
             try:
                 login = await asyncio.to_thread(self._sync_login, uid, password)
-                if not login:
-                    log.error(f"[BOT] login failed for {uid}")
-                    return
+                if not login: return
                 bot = SquadBot(login)
                 await bot.connect()
                 bot.persistent = True
@@ -1178,7 +1034,6 @@ class AccountPool:
 
 account_pool = AccountPool()
 
-
 # ==================== ASYNC LOOP ====================
 class AsyncLoop:
     def __init__(self):
@@ -1195,20 +1050,16 @@ class AsyncLoop:
 
 async_loop = AsyncLoop()
 
-
 # ==================== FLASK APP ====================
 app = Flask(__name__)
 
 @app.route("/", methods=["GET"])
 def index():
     return jsonify({
-        "status": "online",
-        "dev": DEV_NAME,
-        "region": GLOBAL_REGION,
+        "status": "online", "dev": DEV_NAME, "region": GLOBAL_REGION,
         "accounts_loaded": len(account_pool.accounts),
         "max_concurrent": MAX_CONCURRENT_BOTS,
-        "auto_play": AUTO_PLAY_ENABLED,
-        "song": TARGET_SONG,
+        "auto_play": AUTO_PLAY_ENABLED, "song": TARGET_SONG,
     })
 
 @app.route("/join", methods=["GET", "POST"])
@@ -1230,12 +1081,7 @@ async def run_join(team_code):
     bot = await account_pool.wait_for_account()
     if not bot: return False
     if getattr(bot, "in_team", False): return True
-    joined = await bot.join(team_code)
-    if joined:
-        await asyncio.sleep(2)
-        print(f"✅ JOINED TEAM {team_code}")
-    return joined
-
+    return await bot.join(team_code)
 
 # ==================== MAIN ====================
 if __name__ == "__main__":
