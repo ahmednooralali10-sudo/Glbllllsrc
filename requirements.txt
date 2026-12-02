@@ -1,6 +1,8 @@
 flask
 httpx
 aiohttp
+requests
+urllib3
 google-play-scraper
 protobuf-decoder
 pycryptodome
