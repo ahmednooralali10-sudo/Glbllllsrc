@@ -3,6 +3,7 @@ httpx
 aiohttp
 requests
 urllib3
+protobuf
 google-play-scraper
 protobuf-decoder
 pycryptodome
