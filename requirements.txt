@@ -1,0 +1,8 @@
+flask
+httpx
+aiohttp
+google-play-scraper
+protobuf-decoder
+pycryptodome
+yt-dlp
+imageio-ffmpeg
